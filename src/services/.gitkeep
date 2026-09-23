@@ -1,0 +1,9 @@
+/**
+ * TrustTravel – services/
+ * Placeholder for Phase 7+ backend service modules.
+ * This directory will contain:
+ *   - api/         HTTP clients for backend REST/GraphQL endpoints
+ *   - blockchain/  Blockchain node interaction utilities
+ *   - identity/    Digital identity service adapters
+ */
+export {}

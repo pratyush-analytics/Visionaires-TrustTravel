@@ -1,0 +1,425 @@
+import { useState } from 'react'
+import {
+  X,
+  Hotel,
+  Check,
+  ChevronRight,
+  ChevronLeft,
+  User,
+  ShieldCheck,
+  Calendar,
+  Users,
+} from 'lucide-react'
+import type { Hotel as HotelType, HotelRoom } from '@/lib/hotel-data'
+import { calcHotelTotal } from '@/lib/hotel-data'
+import type { Booking, HotelBookingDetails } from '@/lib/booking-data'
+import { generateBookingId, formatINR } from '@/lib/booking-data'
+import { INITIAL_TRAVELERS } from '@/lib/traveler-data'
+import type { Traveler } from '@/lib/traveler-data'
+import StatusBadge from '@/components/ui/StatusBadge'
+
+// ─── Step bar ────────────────────────────────────────────────────
+
+const STEPS = ['Select Traveler', 'Confirm Room', 'Review', 'Confirmed']
+
+function StepBar({ step }: { step: number }) {
+  return (
+    <div className="flex items-center gap-0 px-6 pt-1 pb-3 border-b border-slate-200 overflow-x-auto">
+      {STEPS.map((label, i) => {
+        const done   = i < step - 1
+        const active = i === step - 1
+        return (
+          <div key={label} className="flex items-center gap-0 flex-shrink-0">
+            <div className="flex flex-col items-center">
+              <div className={[
+                'w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold',
+                done   ? 'bg-emerald-500 text-white' : '',
+                active ? 'bg-brand-600 text-white'   : '',
+                !done && !active ? 'bg-slate-200 text-slate-500' : '',
+              ].join(' ')}>
+                {done ? <Check size={11} /> : i + 1}
+              </div>
+              <span className={`text-[9px] mt-0.5 font-medium ${active ? 'text-brand-600' : 'text-slate-400'}`}>
+                {label}
+              </span>
+            </div>
+            {i < STEPS.length - 1 && (
+              <div className={`w-10 h-px mx-1 mb-4 ${i < step - 1 ? 'bg-emerald-400' : 'bg-slate-200'}`} />
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── Traveler selector ────────────────────────────────────────────
+
+function TravelerSelector({
+  selected,
+  onSelect,
+}: {
+  selected: Traveler | null
+  onSelect: (t: Traveler) => void
+}) {
+  return (
+    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+      {INITIAL_TRAVELERS.map(t => {
+        const isSelected = selected?.id === t.id
+        const initials = t.name.split(' ').map(n => n[0] ?? '').join('').toUpperCase().slice(0, 2)
+        return (
+          <button
+            key={t.id}
+            onClick={() => onSelect(t)}
+            className={[
+              'w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors',
+              isSelected ? 'border-brand-400 bg-brand-50' : 'border-slate-200 bg-white hover:bg-slate-50',
+            ].join(' ')}
+          >
+            <div className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-sm font-bold flex-shrink-0">
+              {initials}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-slate-800">{t.name}</p>
+              <p className="text-[11px] text-slate-400 font-mono">{t.id}</p>
+            </div>
+            <StatusBadge
+              variant={t.verificationStatus === 'Verified' ? 'verified' : 'pending'}
+              label={t.verificationStatus === 'Verified' ? 'Demo Verified' : t.verificationStatus}
+            />
+            {isSelected && <Check size={14} className="text-brand-600 flex-shrink-0" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ─── Trust record preview ─────────────────────────────────────────
+
+function TrustRecordPreview() {
+  const nodes = ['Booking Created', 'Traveler Linked', 'Booking Confirmed', 'Ready for Verification']
+  return (
+    <div className="border border-slate-200 rounded-xl p-4 bg-slate-50">
+      <div className="flex items-center gap-2 mb-3">
+        <ShieldCheck size={15} className="text-brand-600" />
+        <p className="text-xs font-bold text-brand-700 uppercase tracking-wide">TrustTravel Booking Record</p>
+        <span className="badge bg-amber-50 text-amber-700 border border-amber-200 text-[9px]">Prototype Trust Record</span>
+      </div>
+      <div className="flex items-center">
+        {nodes.map((s, i) => (
+          <div key={s} className="flex items-center flex-1">
+            <div className="flex flex-col items-center flex-shrink-0">
+              <div className="w-2 h-2 rounded-full bg-emerald-400" />
+              <p className="text-[9px] text-slate-500 text-center mt-1 leading-tight w-16">{s}</p>
+            </div>
+            {i < nodes.length - 1 && <div className="flex-1 h-px bg-emerald-300 mb-3" />}
+          </div>
+        ))}
+      </div>
+      <p className="text-[10px] text-slate-400 text-center mt-3">
+        Blockchain recording will be connected in a later phase.
+      </p>
+    </div>
+  )
+}
+
+// ─── Main modal ───────────────────────────────────────────────────
+
+interface HotelBookingModalProps {
+  hotel: HotelType
+  checkIn: string
+  checkOut: string
+  nights: number
+  guests: number
+  rooms: number
+  onClose: () => void
+  onBookingConfirmed: (b: Booking) => void
+  onGoToBookings: () => void
+}
+
+export default function HotelBookingModal({
+  hotel,
+  checkIn,
+  checkOut,
+  nights,
+  guests,
+  rooms,
+  onClose,
+  onBookingConfirmed,
+  onGoToBookings,
+}: HotelBookingModalProps) {
+  const [step, setStep]         = useState(1)
+  const [traveler, setTraveler] = useState<Traveler | null>(null)
+  const [room, setRoom]         = useState<HotelRoom>(hotel.rooms[0]!)
+  const [confirmed, setConfirmed] = useState<Booking | null>(null)
+
+  const { roomCharge, taxes, total } = calcHotelTotal(room.pricePerNight, nights, rooms)
+
+  function handleConfirm() {
+    if (!traveler) return
+    const id = generateBookingId('Hotel')
+    const details: HotelBookingDetails = {
+      hotelId:       hotel.id,
+      hotelName:     hotel.name,
+      city:          hotel.city,
+      location:      hotel.location,
+      roomType:      room.type,
+      checkIn,
+      checkOut,
+      nights,
+      guests,
+      rooms,
+      pricePerNight: room.pricePerNight,
+    }
+    const booking: Booking = {
+      id,
+      type:         'Hotel',
+      travelerName: traveler.name,
+      travelerId:   traveler.id,
+      displayRoute: `${hotel.name}, ${hotel.city}`,
+      baseFare:     roomCharge,
+      taxes,
+      extraCharges: 0,
+      total,
+      status:       'Confirmed',
+      createdAt:    new Date().toISOString(),
+      hotelDetails: details,
+    }
+    setConfirmed(booking)
+    onBookingConfirmed(booking)
+    setStep(4)
+  }
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40 bg-black/40" onClick={step < 4 ? onClose : undefined} aria-hidden="true" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Hotel Booking"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      >
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col">
+          {/* Header */}
+          <div className="flex items-center justify-between px-6 py-4">
+            <div className="flex items-center gap-2">
+              <Hotel size={16} className="text-brand-600" />
+              <span className="text-sm font-bold text-slate-800 truncate max-w-xs">{hotel.name}</span>
+              <span className="text-[11px] text-slate-400 flex-shrink-0">{hotel.city}</span>
+            </div>
+            {step < 4 && (
+              <button onClick={onClose} aria-label="Close" className="p-1.5 text-slate-400 hover:text-slate-700 flex-shrink-0">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+
+          <StepBar step={step} />
+
+          {/* Body */}
+          <div className="flex-1 overflow-y-auto px-6 py-5">
+
+            {/* ── Step 1: Select Traveler ── */}
+            {step === 1 && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <User size={15} className="text-slate-500" />
+                  <p className="text-sm font-semibold text-slate-800">Select Traveler</p>
+                </div>
+                <TravelerSelector selected={traveler} onSelect={setTraveler} />
+                {!traveler && (
+                  <p className="text-xs text-amber-600 text-center">Please select a traveler to continue.</p>
+                )}
+              </div>
+            )}
+
+            {/* ── Step 2: Confirm Room ── */}
+            {step === 2 && (
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-slate-800">Select Room Type</p>
+
+                {/* Stay summary */}
+                <div className="flex gap-3 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  <div className="flex items-center gap-1">
+                    <Calendar size={11} />
+                    {checkIn} – {checkOut}
+                  </div>
+                  <span>·</span>
+                  <span>{nights} night{nights > 1 ? 's' : ''}</span>
+                  <span>·</span>
+                  <div className="flex items-center gap-1">
+                    <Users size={11} />
+                    {guests} guest{guests > 1 ? 's' : ''}
+                  </div>
+                  <span>·</span>
+                  <span>{rooms} room{rooms > 1 ? 's' : ''}</span>
+                </div>
+
+                {hotel.rooms.map(r => {
+                  const isSelected = room.type === r.type
+                  const { total: rt } = calcHotelTotal(r.pricePerNight, nights, rooms)
+                  return (
+                    <button
+                      key={r.type}
+                      onClick={() => setRoom(r)}
+                      className={[
+                        'w-full flex items-center justify-between p-4 rounded-xl border text-left transition-colors',
+                        isSelected ? 'border-brand-400 bg-brand-50' : 'border-slate-200 hover:bg-slate-50',
+                      ].join(' ')}
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-semibold text-slate-800">{r.type} Room</p>
+                        <p className="text-xs text-slate-500">{r.description}</p>
+                        <p className="text-[11px] text-slate-400">Up to {r.maxGuests} guests</p>
+                      </div>
+                      <div className="text-right flex-shrink-0 ml-4">
+                        <p className="text-sm font-bold text-brand-700">{formatINR(r.pricePerNight)}<span className="text-xs font-normal text-slate-400">/night</span></p>
+                        <p className="text-[11px] text-slate-400">{formatINR(rt)} total</p>
+                        {isSelected && <Check size={14} className="text-brand-600 ml-auto mt-1" />}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* ── Step 3: Review ── */}
+            {step === 3 && traveler && (
+              <div className="space-y-4">
+                {/* Hotel summary */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Hotel</p>
+                  <p className="text-sm font-bold text-slate-800">{hotel.name}</p>
+                  <p className="text-xs text-slate-500">{hotel.location}, {hotel.city}</p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <span className="badge bg-slate-100 text-slate-600 border border-slate-200">{room.type} Room</span>
+                    <span className="badge bg-slate-100 text-slate-600 border border-slate-200">{rooms} room{rooms > 1 ? 's' : ''}</span>
+                    <span className="badge bg-slate-100 text-slate-600 border border-slate-200">{guests} guest{guests > 1 ? 's' : ''}</span>
+                  </div>
+                </div>
+
+                {/* Dates */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Stay Details</p>
+                  <div className="flex justify-between text-sm"><span className="text-slate-600">Check-in</span><span className="font-medium">{checkIn}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-slate-600">Check-out</span><span className="font-medium">{checkOut}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-slate-600">Duration</span><span className="font-medium">{nights} night{nights > 1 ? 's' : ''}</span></div>
+                </div>
+
+                {/* Traveler */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-2">Traveler</p>
+                  <p className="text-sm font-semibold text-slate-800">{traveler.name}</p>
+                  <p className="text-xs text-slate-500">{traveler.id} · {traveler.email}</p>
+                </div>
+
+                {/* Fare breakdown */}
+                <div className="border border-slate-200 rounded-xl p-4 space-y-2">
+                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-1">Price Breakdown</p>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-600">{formatINR(room.pricePerNight)} × {nights} night{nights > 1 ? 's' : ''} × {rooms} room{rooms > 1 ? 's' : ''}</span>
+                    <span className="font-medium">{formatINR(roomCharge)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm"><span className="text-slate-600">Taxes &amp; GST (18%)</span><span className="font-medium">{formatINR(taxes)}</span></div>
+                  <div className="border-t border-slate-200 pt-2 flex justify-between text-base font-bold">
+                    <span>Total</span><span className="text-brand-700">{formatINR(total)}</span>
+                  </div>
+                </div>
+
+                <div className="px-3 py-2.5 bg-amber-50 border border-amber-200 rounded-lg">
+                  <p className="text-xs text-amber-700 font-semibold text-center">DEMO BOOKING — NO REAL PAYMENT</p>
+                </div>
+              </div>
+            )}
+
+            {/* ── Step 4: Confirmation ── */}
+            {step === 4 && confirmed && (
+              <div className="space-y-4 text-center">
+                <div className="flex flex-col items-center gap-2 py-4">
+                  <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center">
+                    <Check size={28} className="text-emerald-600" />
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900">Booking Confirmed!</h3>
+                  <p className="text-sm text-slate-500">Your demo hotel booking is confirmed.</p>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-left space-y-2">
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Booking ID</span><span className="text-xs font-mono font-bold text-brand-700">{confirmed.id}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Hotel</span><span className="text-xs font-semibold">{hotel.name}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Room</span><span className="text-xs font-semibold">{room.type}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Check-in</span><span className="text-xs font-semibold">{checkIn}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Check-out</span><span className="text-xs font-semibold">{checkOut}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Traveler</span><span className="text-xs font-semibold">{confirmed.travelerName}</span></div>
+                  <div className="flex justify-between"><span className="text-xs text-slate-500">Total</span><span className="text-xs font-bold text-brand-700">{formatINR(confirmed.total)}</span></div>
+                  <div className="flex justify-between items-center"><span className="text-xs text-slate-500">Status</span><StatusBadge variant="success" label="Confirmed" dot /></div>
+                </div>
+
+                <div className="px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg">
+                  <p className="text-[10px] text-amber-700 font-semibold">DEMO BOOKING — NO REAL PAYMENT OR RESERVATION</p>
+                </div>
+
+                <TrustRecordPreview />
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-between gap-3">
+            {step < 4 && (
+              <button
+                onClick={step > 1 ? () => setStep(s => s - 1) : onClose}
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50"
+              >
+                <ChevronLeft size={14} />
+                {step === 1 ? 'Cancel' : 'Back'}
+              </button>
+            )}
+
+            {step === 1 && (
+              <button
+                disabled={!traveler}
+                onClick={() => setStep(2)}
+                className="flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg disabled:opacity-40 disabled:pointer-events-none ml-auto"
+              >
+                Next <ChevronRight size={14} />
+              </button>
+            )}
+            {step === 2 && (
+              <button
+                onClick={() => setStep(3)}
+                className="flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg ml-auto"
+              >
+                Review <ChevronRight size={14} />
+              </button>
+            )}
+            {step === 3 && (
+              <button
+                onClick={handleConfirm}
+                className="flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg ml-auto"
+              >
+                <Check size={14} /> Confirm Demo Booking
+              </button>
+            )}
+            {step === 4 && (
+              <div className="flex gap-2 w-full">
+                <button
+                  onClick={onClose}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  onClick={() => { onClose(); onGoToBookings() }}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded-lg"
+                >
+                  View All Bookings
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

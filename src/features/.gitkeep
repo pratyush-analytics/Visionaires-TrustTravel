@@ -1,0 +1,4 @@
+# features/
+# Placeholder directory for feature-sliced modules (Phase 3+).
+# Each feature folder will contain its own components, hooks, and service calls.
+# Future features: travelers/, flights/, hotels/, bookings/, baggage/, identity/, insurance/

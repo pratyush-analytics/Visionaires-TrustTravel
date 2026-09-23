@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum TravelStatus {
+  UPCOMING
+  IN_TRANSIT
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingType {
+  FLIGHT
+  HOTEL
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  REFUND_PENDING
+  REFUNDED
+}
+
+model Traveler {
+  id                 String             @id @default(cuid())
+  travelerId         String             @unique
+  name               String
+  email              String             @unique
+  phone              String
+  nationality        String?
+  dateOfBirth        String?
+  verificationStatus VerificationStatus @default(PENDING)
+  travelStatus       TravelStatus       @default(UPCOMING)
+  trustScore         Int                @default(0)
+  totalTrips         Int                @default(0)
+  completedTrips     Int                @default(0)
+  cancelledTrips     Int                @default(0)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  bookings Booking[]
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  bookingId      String        @unique
+  pnr            String        @unique
+  travelerId     String
+  type           BookingType
+  status         BookingStatus @default(PENDING)
+  provider       String
+  origin         String?
+  destination    String?
+  travelDate     String?
+  amount         Float
+  currency       String        @default("INR")
+  details        String?
+  blockchainHash String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  traveler Traveler @relation(fields: [travelerId], references: [id], onDelete: Cascade)
+}
+
+model BlockchainBlock {
+  id           String   @id @default(cuid())
+  blockNumber  Int      @unique
+  blockHash    String   @unique
+  previousHash String
+  timestamp    DateTime @default(now())
+  nonce        Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  transactions BlockchainTransaction[]
+}
+
+model BlockchainTransaction {
+  id            String           @id @default(cuid())
+  transactionId String           @unique
+  blockId      String?
+  block        BlockchainBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  type          String
+  entityType    String
+  entityId      String
+  payload       String
+  hash          String           @unique
+  status        String           @default("CONFIRMED")
+  createdAt     DateTime         @default(now())
+}

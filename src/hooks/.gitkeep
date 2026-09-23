@@ -1,0 +1,3 @@
+# hooks/
+# Placeholder directory for custom React hooks (Phase 2+).
+# Future hooks: useBooking, useBlockchain, useIdentity, useInsurance, etc.
