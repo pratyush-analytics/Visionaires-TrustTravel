@@ -3,11 +3,13 @@ import { Menu, Bell, Search, Shield, ChevronDown, X } from 'lucide-react'
 
 interface TopbarProps {
   onMenuOpen: () => void
+  onNotificationsClick: () => void
+  unreadNotificationCount: number | null
   pageTitle: string
   pageDescription?: string
 }
 
-export default function Topbar({ onMenuOpen, pageTitle, pageDescription }: TopbarProps) {
+export default function Topbar({ onMenuOpen, onNotificationsClick, unreadNotificationCount, pageTitle, pageDescription }: TopbarProps) {
   const [searchOpen, setSearchOpen] = useState(false)
 
   return (
@@ -66,14 +68,16 @@ export default function Topbar({ onMenuOpen, pageTitle, pageDescription }: Topba
 
         {/* Notifications */}
         <button
-          className="relative p-1.5 rounded-md text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-          aria-label="Notifications"
+          className="relative rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+          aria-label={unreadNotificationCount === null ? 'Notifications, unread count unavailable' : `Notifications, ${unreadNotificationCount} unread`}
+          onClick={onNotificationsClick}
         >
           <Bell size={16} />
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-brand-500" />
+          {unreadNotificationCount !== null && unreadNotificationCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-rose-600 px-1 text-center text-[9px] font-bold leading-4 text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
+          {unreadNotificationCount === null && <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-amber-500" />}
         </button>
 
-        {/* Network status — hidden on very small screens */}
+        {/* Environment label — health is shown from verified API checks on Dashboard */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 border border-slate-200 rounded-lg">
           <div className="flex flex-col items-end leading-tight">
             <span className="text-[10px] font-semibold text-slate-700 whitespace-nowrap">
@@ -81,12 +85,7 @@ export default function Topbar({ onMenuOpen, pageTitle, pageDescription }: Topba
             </span>
             <span className="text-[9px] text-slate-400 whitespace-nowrap">Demo Environment</span>
           </div>
-          <div className="flex items-center gap-1 pl-2 border-l border-slate-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-            <span className="text-[10px] text-emerald-700 font-medium whitespace-nowrap">
-              Operational
-            </span>
-          </div>
+          <span className="border-l border-slate-200 pl-2 text-[10px] font-medium text-slate-500">Prototype</span>
         </div>
 
         {/* Profile/user */}

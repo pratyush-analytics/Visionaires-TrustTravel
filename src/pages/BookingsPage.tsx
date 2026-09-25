@@ -11,11 +11,12 @@ import {
   Users,
   ChevronRight,
 } from 'lucide-react'
-import type { Booking } from '@/lib/booking-data'
+import type { Booking, BookingStatus, FlightBookingDetails, HotelBookingDetails } from '@/lib/booking-data'
 import { formatINR } from '@/lib/booking-data'
 import StatusBadge from '@/components/ui/StatusBadge'
 import EmptyState from '@/components/ui/EmptyState'
 import { api } from '@/lib/api'
+import type { BookingApiRecord } from '@/lib/api'
 
 // ─── Filter types ─────────────────────────────────────────────────
 
@@ -29,6 +30,68 @@ function fmtDate(iso: string): string {
 
 function fmtTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+}
+
+function parseDetails(value: string | null): Record<string, unknown> | undefined {
+  if (!value) return undefined
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function isFlightDetails(value: Record<string, unknown> | undefined): value is Record<string, unknown> & FlightBookingDetails {
+  return !!value && ['flightId', 'airline', 'flightNumber', 'originCode', 'originCity', 'destinationCode', 'destinationCity', 'departure', 'arrival', 'duration', 'stops', 'cabinClass', 'checkedBaggage', 'extraBaggage', 'pnr']
+    .every((key) => typeof value[key] === 'string')
+}
+
+function isHotelDetails(value: Record<string, unknown> | undefined): value is Record<string, unknown> & HotelBookingDetails {
+  return !!value && ['hotelId', 'hotelName', 'city', 'location', 'roomType', 'checkIn', 'checkOut']
+    .every((key) => typeof value[key] === 'string')
+    && ['nights', 'guests', 'rooms', 'pricePerNight'].every((key) => typeof value[key] === 'number')
+}
+
+function mapBooking(record: BookingApiRecord): Booking {
+  const details = parseDetails(record.details)
+  const statusMap: Record<BookingApiRecord['status'], BookingStatus> = {
+    PENDING: 'Pending',
+    CONFIRMED: 'Confirmed',
+    CANCELLED: 'Cancelled',
+    COMPLETED: 'Completed',
+    REFUND_PENDING: 'Refund Pending',
+    REFUNDED: 'Refunded',
+  }
+  const origin = record.origin ?? undefined
+  const destination = record.destination ?? undefined
+  return {
+    id: record.bookingId,
+    bookingId: record.bookingId,
+    pnr: record.pnr,
+    travelerId: record.travelerId,
+    travelerName: record.traveler.name,
+    type: record.type === 'FLIGHT' ? 'Flight' : 'Hotel',
+    status: statusMap[record.status],
+    provider: record.provider,
+    origin,
+    destination,
+    displayRoute: origin && destination ? `${origin} → ${destination}` : record.provider,
+    travelDate: record.travelDate ?? undefined,
+    amount: record.amount,
+    baseFare: record.amount,
+    taxes: 0,
+    extraCharges: 0,
+    total: record.amount,
+    currency: record.currency,
+    details: record.details ?? undefined,
+    blockchainHash: record.blockchainHash ?? undefined,
+    createdAt: record.createdAt,
+    ...(record.type === 'FLIGHT' && isFlightDetails(details) ? { flightDetails: details } : {}),
+    ...(record.type === 'HOTEL' && isHotelDetails(details) ? { hotelDetails: details } : {}),
+  }
 }
 
 function typeIcon(type: 'Flight' | 'Hotel') {
@@ -116,6 +179,12 @@ function BookingDetailsDrawer({
               dot
             />
           </div>
+          {booking.blockchainHash && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Ledger transaction hash</p>
+              <p className="mt-1 break-all font-mono text-[10px] text-emerald-800">{booking.blockchainHash}</p>
+            </div>
+          )}
 
           {/* Traveler */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
@@ -331,45 +400,7 @@ export default function BookingsPage({
 
         const response = await api.bookings.getAll()
 
-       if (!cancelled && response.data) {
-  const databaseBookings = response.data.map((item) => {
-    const booking = item as Record<string, any>
-
-    return {
-      id: booking.bookingId,
-      bookingId: booking.bookingId,
-      pnr: booking.pnr,
-      travelerId: booking.travelerId,
-      travelerName: booking.traveler?.name ?? 'Unknown Traveler',
-      type: booking.type === 'FLIGHT' ? 'Flight' : 'Hotel',
-      status:
-        booking.status === 'CONFIRMED'
-          ? 'Confirmed'
-          : booking.status === 'CANCELLED'
-            ? 'Cancelled'
-            : 'Pending',
-      provider: booking.provider,
-origin: booking.origin,
-destination: booking.destination,
-displayRoute:
-  booking.origin && booking.destination
-    ? `${booking.origin} → ${booking.destination}`
-    : booking.provider,
-travelDate: booking.travelDate,
-      amount: booking.amount,
-      baseFare: booking.amount,
-      taxes: 0,
-      extraCharges: 0,
-      total: booking.amount,
-      currency: booking.currency ?? 'INR',
-      details: booking.details,
-      blockchainHash: booking.blockchainHash,
-      createdAt: booking.createdAt,
-    } as Booking
-  })
-
-  onBookingsLoaded?.(databaseBookings)
-}
+        if (!cancelled) onBookingsLoaded?.((response.data ?? []).map(mapBooking))
       } catch (error) {
         console.error('Failed to load bookings:', error)
       } finally {
@@ -471,7 +502,7 @@ travelDate: booking.travelDate,
       )}
 
       <p className="text-[11px] text-slate-400 border-t border-slate-200 pt-3">
-          TrustTravel · Database-backed demo · Booking records persist across page refreshes.
+        TrustTravel booking records are stored in the configured database.
       </p>
 
       {/* Details drawer */}

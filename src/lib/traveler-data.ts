@@ -1,3 +1,5 @@
+import type { TravelerApiRecord } from '@/lib/api'
+
 /**
  * TrustTravel — Traveler module data
  * Phase 3: Traveler Management
@@ -33,7 +35,8 @@ export interface TravelHistoryEvent {
 }
 
 export interface Traveler {
-  id: string
+  /** Stable public/business identifier. Never the Prisma primary key. */
+  travelerId: string
   name: string
   email: string
   phone: string
@@ -62,11 +65,53 @@ export interface Traveler {
   history: TravelHistoryEvent[]
 }
 
+export function mapTravelerApiRecord(record: TravelerApiRecord): Traveler {
+  const verificationStatus: VerificationStatus = record.verificationStatus === 'VERIFIED'
+    ? 'Verified'
+    : record.verificationStatus === 'REJECTED'
+      ? 'Unverified'
+      : 'Pending'
+  const travelStatus: TravelStatus = record.travelStatus === 'IN_TRANSIT'
+    ? 'Active'
+    : record.travelStatus === 'UPCOMING'
+      ? 'Upcoming'
+      : 'No Active Trip'
+  const createdDate = new Date(record.createdAt)
+  const lastTravelSort = Number.isNaN(createdDate.getTime())
+    ? ''
+    : createdDate.toISOString().slice(0, 10)
+
+  return {
+    travelerId: record.travelerId,
+    name: record.name,
+    email: record.email,
+    phone: record.phone,
+    dob: record.dateOfBirth ?? '',
+    nationality: record.nationality ?? '',
+    preferredLanguage: '',
+    verificationStatus,
+    travelStatus,
+    activeBooking: null,
+    lastTravel: lastTravelSort || '—',
+    lastTravelSort,
+    totalTrips: record.totalTrips,
+    completedTrips: record.completedTrips,
+    upcomingTrips: 0,
+    preferredMode: '—',
+    frequentRoute: '—',
+    verificationLevel: verificationStatus,
+    verificationDate: '—',
+    trustStatus: verificationStatus,
+    bookings: [],
+    history: [],
+  }
+}
+
 // ─── Synthetic dataset — 22 fictional traveler records ──────────
 
 export const INITIAL_TRAVELERS: Traveler[] = [
   {
-    id: 'TRV-10001',
+    travelerId: 'TRV-10001',
     name: 'Aarav Mehta',
     email: 'aarav.mehta@demo.trusttravel',
     phone: '+91 98100 11001',
@@ -100,7 +145,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10002',
+    travelerId: 'TRV-10002',
     name: 'Ananya Sharma',
     email: 'ananya.sharma@demo.trusttravel',
     phone: '+91 98200 11002',
@@ -131,7 +176,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10003',
+    travelerId: 'TRV-10003',
     name: 'Rohan Kapoor',
     email: 'rohan.kapoor@demo.trusttravel',
     phone: '+91 98300 11003',
@@ -159,7 +204,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10004',
+    travelerId: 'TRV-10004',
     name: 'Priya Nair',
     email: 'priya.nair@demo.trusttravel',
     phone: '+91 98400 11004',
@@ -188,7 +233,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10005',
+    travelerId: 'TRV-10005',
     name: 'Kabir Malhotra',
     email: 'kabir.malhotra@demo.trusttravel',
     phone: '+91 98500 11005',
@@ -217,7 +262,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10006',
+    travelerId: 'TRV-10006',
     name: 'Ishita Verma',
     email: 'ishita.verma@demo.trusttravel',
     phone: '+91 98600 11006',
@@ -245,7 +290,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10007',
+    travelerId: 'TRV-10007',
     name: 'Arjun Rao',
     email: 'arjun.rao@demo.trusttravel',
     phone: '+91 98700 11007',
@@ -272,7 +317,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10008',
+    travelerId: 'TRV-10008',
     name: 'Meera Iyer',
     email: 'meera.iyer@demo.trusttravel',
     phone: '+91 98800 11008',
@@ -299,7 +344,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10009',
+    travelerId: 'TRV-10009',
     name: 'Vihaan Singh',
     email: 'vihaan.singh@demo.trusttravel',
     phone: '+91 98900 11009',
@@ -323,7 +368,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     history: [],
   },
   {
-    id: 'TRV-10010',
+    travelerId: 'TRV-10010',
     name: 'Sara Khan',
     email: 'sara.khan@demo.trusttravel',
     phone: '+91 99000 11010',
@@ -354,7 +399,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10011',
+    travelerId: 'TRV-10011',
     name: 'Divya Pillai',
     email: 'divya.pillai@demo.trusttravel',
     phone: '+91 99100 11011',
@@ -380,7 +425,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10012',
+    travelerId: 'TRV-10012',
     name: 'Siddharth Gupta',
     email: 'siddharth.gupta@demo.trusttravel',
     phone: '+91 99200 11012',
@@ -407,7 +452,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10013',
+    travelerId: 'TRV-10013',
     name: 'Kavya Nair',
     email: 'kavya.nair@demo.trusttravel',
     phone: '+91 99300 11013',
@@ -431,7 +476,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     history: [],
   },
   {
-    id: 'TRV-10014',
+    travelerId: 'TRV-10014',
     name: 'Rahul Desai',
     email: 'rahul.desai@demo.trusttravel',
     phone: '+91 99400 11014',
@@ -458,7 +503,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10015',
+    travelerId: 'TRV-10015',
     name: 'Shreya Patel',
     email: 'shreya.patel@demo.trusttravel',
     phone: '+91 99500 11015',
@@ -486,7 +531,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10016',
+    travelerId: 'TRV-10016',
     name: 'Aditya Kumar',
     email: 'aditya.kumar@demo.trusttravel',
     phone: '+91 99600 11016',
@@ -513,7 +558,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10017',
+    travelerId: 'TRV-10017',
     name: 'Neha Joshi',
     email: 'neha.joshi@demo.trusttravel',
     phone: '+91 99700 11017',
@@ -537,7 +582,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     history: [],
   },
   {
-    id: 'TRV-10018',
+    travelerId: 'TRV-10018',
     name: 'Riya Malhotra',
     email: 'riya.malhotra@demo.trusttravel',
     phone: '+91 99800 11018',
@@ -563,7 +608,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10019',
+    travelerId: 'TRV-10019',
     name: 'Karan Shah',
     email: 'karan.shah@demo.trusttravel',
     phone: '+91 99900 11019',
@@ -590,7 +635,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10020',
+    travelerId: 'TRV-10020',
     name: 'Anjali Reddy',
     email: 'anjali.reddy@demo.trusttravel',
     phone: '+91 98000 11020',
@@ -616,7 +661,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10021',
+    travelerId: 'TRV-10021',
     name: 'Vikram Rajan',
     email: 'vikram.rajan@demo.trusttravel',
     phone: '+91 97900 11021',
@@ -643,7 +688,7 @@ export const INITIAL_TRAVELERS: Traveler[] = [
     ],
   },
   {
-    id: 'TRV-10022',
+    travelerId: 'TRV-10022',
     name: 'Pooja Krishnan',
     email: 'pooja.krishnan@demo.trusttravel',
     phone: '+91 97800 11022',

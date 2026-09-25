@@ -71,6 +71,7 @@ interface SidebarProps {
   onNavChange: (id: NavItemId) => void
   mobileOpen: boolean
   onMobileClose: () => void
+  unreadCount: number | null
 }
 
 // ─── Component ───────────────────────────────────────────────────
@@ -80,6 +81,7 @@ export default function Sidebar({
   onNavChange,
   mobileOpen,
   onMobileClose,
+  unreadCount,
 }: SidebarProps) {
   return (
     <>
@@ -111,7 +113,7 @@ export default function Sidebar({
             <div className="min-w-0">
               <p className="text-sm font-bold text-slate-900 leading-tight">TrustTravel</p>
               <p className="text-[10px] text-slate-400 leading-tight mt-0.5 truncate">
-                Tourism Trust Infrastructure
+                Travel trust operations prototype
               </p>
             </div>
           </div>
@@ -148,6 +150,14 @@ export default function Sidebar({
                           {item.icon}
                         </span>
                         <span className="flex-1 truncate">{item.label}</span>
+                        {item.id === 'notifications' && unreadCount !== null && unreadCount > 0 && (
+                          <span className="min-w-5 rounded-full bg-rose-100 px-1.5 py-0.5 text-center text-[10px] font-bold leading-4 text-rose-700" aria-label={`${unreadCount} unread notifications`}>
+                            {unreadCount > 99 ? '99+' : unreadCount}
+                          </span>
+                        )}
+                        {item.id === 'notifications' && unreadCount === null && (
+                          <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold leading-4 text-amber-700" title="Unread count unavailable" aria-label="Unread notification count unavailable">!</span>
+                        )}
                         {isActive && (
                           <ChevronRight size={12} className="text-brand-400 flex-shrink-0" />
                         )}
@@ -162,8 +172,8 @@ export default function Sidebar({
 
         {/* Footer */}
         <div className="px-4 py-3 border-t border-slate-100 space-y-1">
-          <p className="text-[11px] text-slate-500 font-medium">Team Visionaires</p>
-          <p className="text-[10px] text-slate-400">SIH 2026 · PS 26204 · Phase 2</p>
+          <p className="text-[11px] text-slate-500 font-medium">TrustTravel</p>
+          <p className="text-[10px] text-slate-400">Travel trust prototype</p>
         </div>
       </aside>
     </>

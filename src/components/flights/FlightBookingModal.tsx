@@ -13,8 +13,8 @@ import {
 import type { Flight } from '@/lib/flight-data'
 import type { Booking, FlightBookingDetails } from '@/lib/booking-data'
 import { generateBookingId, generatePNR, formatINR } from '@/lib/booking-data'
-import { INITIAL_TRAVELERS } from '@/lib/traveler-data'
 import type { Traveler } from '@/lib/traveler-data'
+import { useDatabaseTravelers } from '@/lib/use-database-travelers'
 import StatusBadge from '@/components/ui/StatusBadge'
 
 // ─── Baggage options ─────────────────────────────────────────────
@@ -72,18 +72,27 @@ function StepBar({ step }: { step: number }) {
 function TravelerSelector({
   selected,
   onSelect,
+  travelers,
+  loading,
+  error,
 }: {
   selected: Traveler | null
   onSelect: (t: Traveler) => void
+  travelers: Traveler[]
+  loading: boolean
+  error: string
 }) {
   return (
     <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-      {INITIAL_TRAVELERS.map(t => {
-        const isSelected = selected?.id === t.id
+      {loading && <p className="text-xs text-slate-500">Loading travelers from the database…</p>}
+      {error && <p role="alert" className="text-xs text-rose-700">Could not load travelers: {error}</p>}
+      {!loading && !error && travelers.length === 0 && <p className="text-xs text-slate-500">No database travelers are available. Add a traveler before booking.</p>}
+      {travelers.map(t => {
+        const isSelected = selected?.travelerId === t.travelerId
         const initials = t.name.split(' ').map(n => n[0] ?? '').join('').toUpperCase().slice(0, 2)
         return (
           <button
-            key={t.id}
+            key={t.travelerId}
             onClick={() => onSelect(t)}
             className={[
               'w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-colors',
@@ -97,11 +106,11 @@ function TravelerSelector({
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-slate-800">{t.name}</p>
-              <p className="text-[11px] text-slate-400 font-mono">{t.id}</p>
+              <p className="text-[11px] text-slate-400 font-mono">{t.travelerId}</p>
             </div>
             <StatusBadge
               variant={t.verificationStatus === 'Verified' ? 'verified' : 'pending'}
-              label={t.verificationStatus === 'Verified' ? 'Demo Verified' : t.verificationStatus}
+              label={t.verificationStatus}
             />
             {isSelected && <Check size={14} className="text-brand-600 flex-shrink-0" />}
           </button>
@@ -139,7 +148,7 @@ function TrustRecordPreview() {
         ))}
       </div>
       <p className="text-[10px] text-slate-400 text-center mt-3">
-        Blockchain recording will be connected in a later phase.
+        Saving this booking creates a prototype TrustTravel ledger record.
       </p>
     </div>
   )
@@ -151,7 +160,7 @@ interface FlightBookingModalProps {
   flight: Flight
   adults: number
   onClose: () => void
-  onBookingConfirmed: (b: Booking) => void
+  onBookingConfirmed: (b: Booking) => Promise<Booking>
   onGoToBookings: () => void
 }
 
@@ -166,12 +175,17 @@ export default function FlightBookingModal({
   const [traveler, setTraveler]       = useState<Traveler | null>(null)
   const [baggageIdx, setBaggageIdx]   = useState(0)
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const { travelers, loading: travelersLoading, error: travelersError } = useDatabaseTravelers()
 
   const baggage   = BAGGAGE_OPTIONS[baggageIdx] ?? BAGGAGE_OPTIONS[0]!
   const totalFare = flight.baseFare + flight.taxes + baggage.price
 
-  function handleConfirm() {
+  async function handleConfirm() {
     if (!traveler) return
+    setSaving(true)
+    setSaveError('')
     const pnr = generatePNR()
     const id  = generateBookingId('Flight')
     const details: FlightBookingDetails = {
@@ -195,7 +209,7 @@ export default function FlightBookingModal({
       id,
       type:          'Flight',
       travelerName:  traveler.name,
-      travelerId:    traveler.id,
+      travelerId:    traveler.travelerId,
       displayRoute:  `${flight.originCode} → ${flight.destinationCode}`,
       baseFare:      flight.baseFare,
       taxes:         flight.taxes,
@@ -205,9 +219,15 @@ export default function FlightBookingModal({
       createdAt:     new Date().toISOString(),
       flightDetails: details,
     }
-    setConfirmedBooking(booking)
-    onBookingConfirmed(booking)
-    setStep(4)
+    try {
+      const persistedBooking = await onBookingConfirmed(booking)
+      setConfirmedBooking(persistedBooking)
+      setStep(4)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not save this booking.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -251,7 +271,7 @@ export default function FlightBookingModal({
                   <User size={15} className="text-slate-500" />
                   <p className="text-sm font-semibold text-slate-800">Select Traveler</p>
                 </div>
-                <TravelerSelector selected={traveler} onSelect={setTraveler} />
+                <TravelerSelector selected={traveler} onSelect={setTraveler} travelers={travelers} loading={travelersLoading} error={travelersError} />
                 {!traveler && (
                   <p className="text-xs text-amber-600 text-center">Please select a traveler to continue.</p>
                 )}
@@ -296,6 +316,7 @@ export default function FlightBookingModal({
             {/* ── Step 3: Review ── */}
             {step === 3 && traveler && (
               <div className="space-y-4">
+                {saveError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{saveError}</p>}
                 {/* Flight summary */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">Flight</p>
@@ -323,7 +344,7 @@ export default function FlightBookingModal({
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide mb-2">Traveler</p>
                   <p className="text-sm font-semibold text-slate-800">{traveler.name}</p>
-                  <p className="text-xs text-slate-500">{traveler.id} · {traveler.email}</p>
+                  <p className="text-xs text-slate-500">{traveler.travelerId} · {traveler.email}</p>
                 </div>
 
                 {/* Fare breakdown */}
@@ -423,10 +444,11 @@ export default function FlightBookingModal({
             )}
             {step === 3 && (
               <button
-                onClick={handleConfirm}
+                onClick={() => void handleConfirm()}
+                disabled={saving}
                 className="flex items-center gap-1.5 px-5 py-2 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg ml-auto"
               >
-                <Check size={14} /> Confirm Demo Booking
+                <Check size={14} /> {saving ? 'Saving booking…' : 'Confirm Demo Booking'}
               </button>
             )}
             {step === 4 && (

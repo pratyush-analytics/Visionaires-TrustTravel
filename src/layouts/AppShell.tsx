@@ -10,21 +10,22 @@ const PAGE_META: Record<NavItemId, PageMeta> = {
   flights:       { title: 'Flights',             description: 'Flight search, selection, and booking management' },
   hotels:        { title: 'Hotels',              description: 'Hotel inventory and booking confirmation' },
   bookings:      { title: 'Bookings',            description: 'Booking lifecycle management and status tracking' },
-  baggage:       { title: 'Baggage Tracking',    description: 'Real-time baggage status across transit checkpoints' },
-  identity:      { title: 'Digital Identity',    description: 'Privacy-preserving traveler credential management' },
-  insurance:     { title: 'Insurance',           description: 'Travel insurance policies and automated claims' },
-  blockchain:    { title: 'Blockchain Explorer', description: 'Permissioned ledger records and smart contract events' },
+  baggage:       { title: 'Baggage Tracking',    description: 'Prototype baggage checkpoints linked to persisted flight bookings' },
+  identity:      { title: 'Digital Identity',    description: 'Traveler identity and trust profile from persisted TrustTravel records' },
+  insurance:     { title: 'Insurance & Smart Refund', description: 'Prototype event-based compensation and refund simulation' },
+  blockchain:    { title: 'Blockchain Explorer', description: 'Read-only blocks and transaction records from the TrustTravel prototype ledger' },
   notifications: { title: 'Notifications',       description: 'System alerts and travel event notifications' },
-  settings:      { title: 'Settings',            description: 'Platform configuration and preferences' },
+  settings:      { title: 'Settings',            description: 'Service status and prototype information' },
 }
 
 interface AppShellProps {
   children: ReactNode
   activeNav: NavItemId
   onNavChange: (id: NavItemId) => void
+  unreadCount: number | null
 }
 
-export default function AppShell({ children, activeNav, onNavChange }: AppShellProps) {
+export default function AppShell({ children, activeNav, onNavChange, unreadCount }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const meta = PAGE_META[activeNav]
 
@@ -35,12 +36,15 @@ export default function AppShell({ children, activeNav, onNavChange }: AppShellP
         onNavChange={onNavChange}
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
+        unreadCount={unreadCount}
       />
 
       {/* Main content area */}
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Topbar
           onMenuOpen={() => setMobileOpen(true)}
+          onNotificationsClick={() => onNavChange('notifications')}
+          unreadNotificationCount={unreadCount}
           pageTitle={meta.title}
           pageDescription={meta.description}
         />

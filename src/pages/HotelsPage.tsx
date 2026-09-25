@@ -17,7 +17,8 @@ import {
 import { HOTEL_CITIES, getHotelsByCity, calcHotelTotal } from '@/lib/hotel-data'
 import type { Hotel as HotelType, PropertyType } from '@/lib/hotel-data'
 import type { Booking } from '@/lib/booking-data'
-import { formatINR } from '@/lib/booking-data'
+import { formatINR, generatePNR } from '@/lib/booking-data'
+import { api } from '@/lib/api'
 import StatusBadge from '@/components/ui/StatusBadge'
 import EmptyState from '@/components/ui/EmptyState'
 import { ToastContainer } from '@/components/ui/Toast'
@@ -670,7 +671,7 @@ export default function HotelsPage({ onBookingCreated, onGoToBookings }: HotelsP
           )}
 
           <p className="text-[11px] text-slate-400 border-t border-slate-200 pt-3">
-            TrustTravel · Phase 2 Demo · All hotel data is synthetic demo data only.
+            Hotel inventory and prices are local demo data; completed bookings are stored in TrustTravel.
           </p>
         </div>
       )}
@@ -708,9 +709,40 @@ export default function HotelsPage({ onBookingCreated, onGoToBookings }: HotelsP
           guests={params.guests}
           rooms={params.rooms}
           onClose={() => setBookingHotel(null)}
-          onBookingConfirmed={b => {
-            onBookingCreated(b)
-            pushToast(`Hotel booked! ${b.id} · ${bookingHotel.name}`, 'success')
+          onBookingConfirmed={async b => {
+            try {
+              const response = await api.bookings.create({
+                bookingId: b.id,
+                pnr: generatePNR(),
+                travelerId: b.travelerId,
+                type: 'HOTEL',
+                provider: bookingHotel.name,
+                destination: bookingHotel.city,
+                travelDate: params.checkIn,
+                amount: b.total,
+                currency: 'INR',
+                details: JSON.stringify(b.hotelDetails ?? {}),
+              })
+              if (!response.data) throw new Error('Booking was not returned by the API.')
+
+              const persistedBooking: Booking = {
+                ...b,
+                id: response.data.bookingId,
+                bookingId: response.data.bookingId,
+                pnr: response.data.pnr,
+                travelerId: response.data.travelerId,
+                travelerName: response.data.traveler.name,
+                blockchainHash: response.data.blockchainHash ?? response.blockchain?.transactionHash,
+              }
+              onBookingCreated(persistedBooking)
+              pushToast(`Hotel booked and saved! ${persistedBooking.id} · ${bookingHotel.name}`, 'success')
+              return persistedBooking
+            } catch (error) {
+              const message = error instanceof Error ? error.message : 'Failed to save hotel booking.'
+              console.error('Hotel booking save failed:', error)
+              pushToast(message, 'error')
+              throw new Error(message)
+            }
           }}
           onGoToBookings={onGoToBookings}
         />

@@ -5,7 +5,7 @@
  */
 
 export type BookingType = 'Flight' | 'Hotel'
-export type BookingStatus = 'Confirmed' | 'Cancelled'
+export type BookingStatus = 'Confirmed' | 'Cancelled' | 'Pending' | 'Completed' | 'Refund Pending' | 'Refunded'
 
 export interface FlightBookingDetails {
   flightId: string
@@ -40,14 +40,16 @@ export interface HotelBookingDetails {
 }
 
 export interface Booking {
-bookingId?: string
-pnr?: string
-provider?: string
-origin?: string
-destination?: string
-travelDate?: string
-currency?: string
-blockchainHash?: string
+  bookingId?: string
+  pnr?: string
+  provider?: string
+  origin?: string
+  destination?: string
+  travelDate?: string
+  currency?: string
+  blockchainHash?: string
+  details?: string
+  amount?: number
   id: string
   type: BookingType
   travelerName: string

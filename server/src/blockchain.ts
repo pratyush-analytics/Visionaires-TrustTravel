@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import prisma from "./prisma";
+import type { Prisma } from "../generated/prisma/client";
 
 function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -10,10 +10,10 @@ export async function createBlockchainTransaction(input: {
   entityType: string;
   entityId: string;
   payload: Record<string, unknown>;
-}) {
+}, db: Prisma.TransactionClient) {
   const transactionId = `TX-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
 
-  const latestBlock = await prisma.blockchainBlock.findFirst({
+  const latestBlock = await db.blockchainBlock.findFirst({
     orderBy: {
       blockNumber: "desc",
     },
@@ -41,7 +41,7 @@ export async function createBlockchainTransaction(input: {
     `${blockNumber}:${previousHash}:${transactionHash}:${timestamp}`,
   );
 
-  const block = await prisma.blockchainBlock.create({
+  const block = await db.blockchainBlock.create({
     data: {
       blockNumber,
       blockHash,
@@ -51,7 +51,7 @@ export async function createBlockchainTransaction(input: {
     },
   });
 
-  const transaction = await prisma.blockchainTransaction.create({
+  const transaction = await db.blockchainTransaction.create({
     data: {
       transactionId,
       blockId: block.id,

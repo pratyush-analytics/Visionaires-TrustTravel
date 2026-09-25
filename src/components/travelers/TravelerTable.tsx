@@ -16,7 +16,7 @@ import EmptyState from '@/components/ui/EmptyState'
 
 // ─── Types ──────────────────────────────────────────────────────
 
-export type SortField = 'name' | 'id' | 'lastTravel'
+export type SortField = 'name' | 'travelerId' | 'lastTravel'
 export type SortDir = 'asc' | 'desc'
 
 interface TravelerTableProps {
@@ -132,9 +132,9 @@ function ActionMenu({ traveler, isOpen, onOpen, onClose, onViewProfile, onEdit }
   }, [isOpen, handleClickOutside])
 
   const handleCopyId = useCallback(() => {
-    navigator.clipboard.writeText(traveler.id).catch(() => { /* clipboard unavailable in demo */ })
+    navigator.clipboard.writeText(traveler.travelerId).catch(() => { /* clipboard unavailable in demo */ })
     onClose()
-  }, [traveler.id, onClose])
+  }, [traveler.travelerId, onClose])
 
   return (
     <div ref={ref} className="relative inline-block">
@@ -313,7 +313,7 @@ export default function TravelerTable({
                 <SortHeader label="Traveler" field="name" current={sortField} dir={sortDir} onSort={onSortChange} />
               </th>
               <th>
-                <SortHeader label="Traveler ID" field="id" current={sortField} dir={sortDir} onSort={onSortChange} />
+                <SortHeader label="Traveler ID" field="travelerId" current={sortField} dir={sortDir} onSort={onSortChange} />
               </th>
               <th>Contact</th>
               <th>Verification</th>
@@ -328,14 +328,14 @@ export default function TravelerTable({
           <tbody>
             {travelers.map(t => (
               <tr
-                key={t.id}
+                key={t.travelerId}
                 className="cursor-pointer"
                 onClick={() => onViewProfile(t)}
               >
                 {/* Traveler cell */}
                 <td>
                   <div className="flex items-center gap-3">
-                    <div className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold flex-shrink-0 ${avatarColor(t.id)}`}>
+                    <div className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-bold flex-shrink-0 ${avatarColor(t.travelerId)}`}>
                       {getInitials(t.name)}
                     </div>
                     <div className="min-w-0">
@@ -347,7 +347,7 @@ export default function TravelerTable({
 
                 {/* ID */}
                 <td>
-                  <span className="font-mono text-xs font-semibold text-brand-700">{t.id}</span>
+                  <span className="font-mono text-xs font-semibold text-brand-700">{t.travelerId}</span>
                 </td>
 
                 {/* Contact */}
@@ -390,8 +390,8 @@ export default function TravelerTable({
                 >
                   <ActionMenu
                     traveler={t}
-                    isOpen={openMenuId === t.id}
-                    onOpen={() => setOpenMenuId(t.id)}
+                    isOpen={openMenuId === t.travelerId}
+                    onOpen={() => setOpenMenuId(t.travelerId)}
                     onClose={() => setOpenMenuId(null)}
                     onViewProfile={() => onViewProfile(t)}
                     onEdit={() => onEdit(t)}

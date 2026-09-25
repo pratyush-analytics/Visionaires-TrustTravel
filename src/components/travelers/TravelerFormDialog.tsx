@@ -50,12 +50,8 @@ function validate(data: TravelerFormData): FormErrors {
     errs.email = 'Enter a valid email address.'
   if (!data.phone.trim() || !PHONE_RE.test(data.phone))
     errs.phone = 'Enter a valid phone number.'
-  if (!data.dob.trim())
-    errs.dob = 'Date of birth is required.'
   if (!data.nationality)
     errs.nationality = 'Nationality is required.'
-  if (!data.preferredLanguage)
-    errs.preferredLanguage = 'Preferred language is required.'
   return errs
 }
 
@@ -158,8 +154,8 @@ export default function TravelerFormDialog({
       return
     }
     setSubmitting(true)
-    const id = mode === 'edit' && traveler ? traveler.id : generateTravelerId()
-    onSubmit(form, id, mode === 'edit')
+    const travelerId = mode === 'edit' && traveler ? traveler.travelerId : generateTravelerId()
+    onSubmit(form, travelerId, mode === 'edit')
     setSubmitting(false)
     onClose()
   }
@@ -212,8 +208,9 @@ export default function TravelerFormDialog({
             {/* Demo banner */}
             <div className="px-3 py-2.5 bg-amber-50 border border-amber-200 rounded-lg">
               <p className="text-xs text-amber-700">
-                <span className="font-semibold">Demo Environment</span> · This traveler will be
-                added to local in-memory state only. No data is persisted or transmitted.
+                <span className="font-semibold">Development Environment</span> · Core traveler
+                profile details are saved to the TrustTravel database. Preferences and document
+                references are not part of the current database model.
               </p>
             </div>
 
@@ -254,7 +251,7 @@ export default function TravelerFormDialog({
             </Field>
 
             {/* DOB */}
-            <Field label="Date of Birth" required error={errors.dob}>
+            <Field label="Date of Birth" error={errors.dob}>
               <input
                 type="text"
                 value={form.dob}
@@ -279,7 +276,7 @@ export default function TravelerFormDialog({
                 </select>
               </Field>
 
-              <Field label="Preferred Language" required error={errors.preferredLanguage}>
+              <Field label="Preferred Language" error={errors.preferredLanguage}>
                 <select
                   value={form.preferredLanguage}
                   onChange={e => handleChange('preferredLanguage', e.target.value)}

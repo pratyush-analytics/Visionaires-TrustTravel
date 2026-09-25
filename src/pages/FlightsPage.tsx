@@ -1139,7 +1139,7 @@ export default function FlightsPage({
           </div>
 
           <p className="text-[11px] text-slate-400 border-t border-slate-200 pt-3">
-            TrustTravel · Phase 2 Demo · All flights,
+            TrustTravel · Flight inventory and prices are local demo data; completed bookings are stored in TrustTravel.
             prices and availability are synthetic data
             only.
           </p>
@@ -1180,114 +1180,39 @@ export default function FlightsPage({
             setBookingFlight(null)
           }
 
-          /*
-           * IMPORTANT:
-           * The booking modal may contain an old synthetic
-           * traveler ID. Before sending the booking to Prisma,
-           * fetch a real traveler from the database.
-           */
           onBookingConfirmed={async b => {
             try {
-              const travelersResponse =
-                await api.travelers.getAll()
-
-              const travelers =
-                (travelersResponse.data ??
-                  []) as Array<{
-                    travelerId: string
-                    name: string
-                    email?: string
-                  }>
-
-              if (travelers.length === 0) {
-                throw new Error(
-                  'No travelers found in the database. Please create a traveler first.',
-                )
-              }
-
-              /*
-               * Prefer the traveler ID coming from the
-               * booking if it exists in the database.
-               * Otherwise use the first database traveler.
-               */
-              const dbTraveler =
-                travelers.find(
-                  traveler =>
-                    traveler.travelerId ===
-                    b.travelerId,
-                ) ?? travelers[0]
-
-              const response =
-                await api.bookings.create({
-                  bookingId: b.id,
-                  pnr:
-                    b.flightDetails?.pnr ?? '',
-                  travelerId:
-                    dbTraveler.travelerId,
-                  type: 'FLIGHT',
-                  status: 'CONFIRMED',
-                  provider:
-                    b.flightDetails?.airline ?? '',
-                  origin:
-                    b.flightDetails?.originCode ?? '',
-                  destination:
-                    b.flightDetails
-                      ?.destinationCode ?? '',
-                  travelDate:
-                    b.travelDate ?? '',
-                  amount: b.total,
-                  currency: 'INR',
-                  details: JSON.stringify({
-                    ...(b.flightDetails ?? {}),
-                    travelerId:
-                      dbTraveler.travelerId,
-                    travelerName:
-                      dbTraveler.name,
-                    travelerEmail:
-                      dbTraveler.email ?? '',
-                  }),
-                  blockchainHash:
-                    b.blockchainHash ?? '',
-                })
-
-              if (!response.data) {
-                throw new Error(
-                  'Booking was not returned by the API.',
-                )
-              }
-
-              /*
-               * Update the local/session booking with
-               * the real database traveler.
-               */
-              onBookingCreated({
-                ...b,
-                travelerId:
-                  dbTraveler.travelerId,
-                travelerName:
-                  dbTraveler.name,
+              const response = await api.bookings.create({
+                bookingId: b.id,
+                pnr: b.flightDetails?.pnr ?? '',
+                travelerId: b.travelerId,
+                type: 'FLIGHT',
+                provider: b.flightDetails?.airline ?? '',
+                origin: b.flightDetails?.originCode ?? '',
+                destination: b.flightDetails?.destinationCode ?? '',
+                travelDate: b.travelDate ?? '',
+                amount: b.total,
+                currency: 'INR',
+                details: JSON.stringify(b.flightDetails ?? {}),
               })
+              if (!response.data) throw new Error('Booking was not returned by the API.')
 
-              pushToast(
-                `Flight booked and saved! ${b.id} · PNR: ${
-                  b.flightDetails?.pnr ??
-                  b.pnr ??
-                  ''
-                }`,
-                'success',
-              )
+              const persistedBooking: Booking = {
+                ...b,
+                id: response.data.bookingId,
+                bookingId: response.data.bookingId,
+                travelerId: response.data.travelerId,
+                travelerName: response.data.traveler.name,
+                blockchainHash: response.data.blockchainHash ?? response.blockchain?.transactionHash,
+              }
+              onBookingCreated(persistedBooking)
+              pushToast(`Flight booked and saved! ${persistedBooking.id} · PNR: ${persistedBooking.flightDetails?.pnr ?? ''}`, 'success')
+              return persistedBooking
             } catch (error) {
-              console.error(
-                'Flight booking save failed:',
-                error,
-              )
-
-              pushToast(
-                error instanceof Error
-                  ? error.message
-                  : 'Failed to save flight booking.',
-                'error',
-              )
+              const message = error instanceof Error ? error.message : 'Failed to save flight booking.'
+              console.error('Flight booking save failed:', error)
+              pushToast(message, 'error')
+              throw new Error(message)
             }
           }}
 

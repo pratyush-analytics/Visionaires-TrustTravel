@@ -1,6 +1,8 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
 }
 
 datasource db {
@@ -34,6 +36,16 @@ enum BookingStatus {
   REFUNDED
 }
 
+enum BaggageStatus {
+  CHECKED_IN
+  SECURITY_SCREENING
+  LOADED
+  IN_TRANSIT
+  ARRIVED
+  DELIVERED
+  DELAYED
+}
+
 model Traveler {
   id                 String             @id @default(cuid())
   travelerId         String             @unique
@@ -51,7 +63,10 @@ model Traveler {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  bookings Booking[]
+  bookings        Booking[]
+  baggage         Baggage[]
+  insuranceClaims InsuranceClaim[]
+  notifications   Notification[]
 }
 
 model Booking {
@@ -72,7 +87,69 @@ model Booking {
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
-  traveler Traveler @relation(fields: [travelerId], references: [id], onDelete: Cascade)
+  traveler        Traveler         @relation(fields: [travelerId], references: [id], onDelete: Cascade)
+  baggage         Baggage?
+  insuranceClaims InsuranceClaim[]
+  travelEvents    TravelEvent[]
+  notifications   Notification[]
+}
+
+model Notification {
+  id              String   @id @default(cuid())
+  notificationId  String   @unique
+  idempotencyKey  String   @unique
+  travelerId      String?
+  bookingId       String?
+  type            String
+  title           String
+  message         String
+  severity        String   @default("INFO")
+  read            Boolean  @default(false)
+  metadata         String   @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  traveler Traveler? @relation(fields: [travelerId], references: [id], onDelete: SetNull)
+  booking  Booking?  @relation(fields: [bookingId], references: [bookingId], onDelete: SetNull)
+
+  @@index([travelerId, createdAt])
+  @@index([bookingId, createdAt])
+  @@index([read, createdAt])
+  @@index([type, createdAt])
+}
+
+model Baggage {
+  id           String         @id @default(cuid())
+  tagId        String         @unique
+  bookingId    String         @unique
+  travelerId   String
+  status       BaggageStatus  @default(CHECKED_IN)
+  resumeStatus BaggageStatus?
+  description  String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  booking  Booking       @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  traveler Traveler      @relation(fields: [travelerId], references: [travelerId], onDelete: Cascade)
+  events   TravelEvent[]
+}
+
+model TravelEvent {
+  id            String   @id @default(cuid())
+  eventId       String   @unique
+  type          String
+  entityType    String
+  entityId      String
+  baggageTagId  String?
+  bookingId     String?
+  payload       String
+  transactionId String   @unique
+  createdAt     DateTime @default(now())
+
+  baggage        Baggage?              @relation(fields: [baggageTagId], references: [tagId], onDelete: Cascade)
+  booking        Booking?              @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  transaction    BlockchainTransaction @relation(fields: [transactionId], references: [transactionId], onDelete: Cascade)
+  insuranceClaim InsuranceClaim?
 }
 
 model BlockchainBlock {
@@ -90,8 +167,8 @@ model BlockchainBlock {
 model BlockchainTransaction {
   id            String           @id @default(cuid())
   transactionId String           @unique
-  blockId      String?
-  block        BlockchainBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  blockId       String?
+  block         BlockchainBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
   type          String
   entityType    String
   entityId      String
@@ -99,4 +176,39 @@ model BlockchainTransaction {
   hash          String           @unique
   status        String           @default("CONFIRMED")
   createdAt     DateTime         @default(now())
+
+  travelEvent           TravelEvent?
+  insuranceClaimCreated InsuranceClaim? @relation("InsuranceClaimCreated")
+  refundInitiatedFor    InsuranceClaim? @relation("InsuranceRefundInitiated")
+  refundCompletedFor    InsuranceClaim? @relation("InsuranceRefundCompleted")
+}
+
+model InsuranceClaim {
+  id                           String   @id @default(cuid())
+  claimId                      String   @unique
+  bookingId                    String
+  triggerEventId               String   @unique
+  triggerType                  String
+  eligibilityStatus            String
+  compensationAmount           Float
+  currency                     String
+  status                       String   @default("COMPLETED")
+  claimCreatedTransactionId    String   @unique
+  claimCreatedHash             String
+  refundInitiatedTransactionId String   @unique
+  refundInitiatedHash          String
+  refundCompletedTransactionId String   @unique
+  refundCompletedHash          String
+  createdAt                    DateTime @default(now())
+  updatedAt                    DateTime @updatedAt
+
+  booking                    Booking               @relation(fields: [bookingId], references: [bookingId], onDelete: Cascade)
+  triggerEvent               TravelEvent           @relation(fields: [triggerEventId], references: [eventId], onDelete: Cascade)
+  claimCreatedTransaction    BlockchainTransaction @relation("InsuranceClaimCreated", fields: [claimCreatedTransactionId], references: [transactionId], onDelete: Restrict)
+  refundInitiatedTransaction BlockchainTransaction @relation("InsuranceRefundInitiated", fields: [refundInitiatedTransactionId], references: [transactionId], onDelete: Restrict)
+  refundCompletedTransaction BlockchainTransaction @relation("InsuranceRefundCompleted", fields: [refundCompletedTransactionId], references: [transactionId], onDelete: Restrict)
+  traveler                   Traveler?             @relation(fields: [travelerId], references: [id])
+  travelerId                 String?
+
+  @@index([bookingId, createdAt])
 }

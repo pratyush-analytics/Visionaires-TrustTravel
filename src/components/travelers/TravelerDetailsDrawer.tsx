@@ -164,7 +164,7 @@ export default function TravelerDetailsDrawer({
   // Reset tab when traveler changes
   useEffect(() => {
     setActiveTab('profile')
-  }, [traveler?.id])
+  }, [traveler?.travelerId])
 
   if (!traveler) return null
 
@@ -193,12 +193,12 @@ export default function TravelerDetailsDrawer({
         {/* Header */}
         <div className="flex items-start justify-between px-5 pt-5 pb-4 border-b border-slate-200">
           <div className="flex items-center gap-3">
-            <div className={`flex items-center justify-center w-11 h-11 rounded-full text-sm font-bold flex-shrink-0 ${avatarColor(traveler.id)}`}>
+            <div className={`flex items-center justify-center w-11 h-11 rounded-full text-sm font-bold flex-shrink-0 ${avatarColor(traveler.travelerId)}`}>
               {getInitials(traveler.name)}
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 leading-tight">{traveler.name}</h2>
-              <p className="text-xs font-mono text-brand-600 mt-0.5">{traveler.id}</p>
+              <p className="text-xs font-mono text-brand-600 mt-0.5">{traveler.travelerId}</p>
               <div className="flex items-center gap-2 mt-1">
                 <StatusBadge
                   variant={verificationVariant(traveler.verificationStatus)}

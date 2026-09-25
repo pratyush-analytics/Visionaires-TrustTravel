@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react'
 import { UserPlus, Users } from 'lucide-react'
 import type { Traveler, VerificationStatus, TravelStatus } from '@/lib/traveler-data'
-import { INITIAL_TRAVELERS } from '@/lib/traveler-data'
+import { mapTravelerApiRecord } from '@/lib/traveler-data'
 import { api } from '@/lib/api'
 import type { TravelerFormData } from '@/components/travelers/TravelerFormDialog'
 import type { SortField, SortDir } from '@/components/travelers/TravelerTable'
@@ -27,7 +27,7 @@ function sortTravelers(list: Traveler[], field: SortField, dir: SortDir): Travel
     let cmp = 0
     switch (field) {
       case 'name':       cmp = a.name.localeCompare(b.name); break
-      case 'id':         cmp = a.id.localeCompare(b.id); break
+      case 'travelerId': cmp = a.travelerId.localeCompare(b.travelerId); break
       case 'lastTravel': cmp = a.lastTravelSort.localeCompare(b.lastTravelSort); break
     }
     return dir === 'asc' ? cmp : -cmp
@@ -44,7 +44,7 @@ function filterTravelers(
   return list.filter(t => {
     const matchesQuery = !q
       || t.name.toLowerCase().includes(q)
-      || t.id.toLowerCase().includes(q)
+      || t.travelerId.toLowerCase().includes(q)
       || t.email.toLowerCase().includes(q)
       || t.phone.includes(q)
 
@@ -66,8 +66,9 @@ function generateToastId(): string {
 
 export default function TravelersPage() {
   // ── Data state ─────────────────────────────────────────────────
-const [travelers, setTravelers] = useState<Traveler[]>(INITIAL_TRAVELERS)
+const [travelers, setTravelers] = useState<Traveler[]>([])
 const [loading, setLoading] = useState(true)
+const [loadError, setLoadError] = useState('')
 
 useEffect(() => {
   let cancelled = false
@@ -78,11 +79,15 @@ useEffect(() => {
 
       const response = await api.travelers.getAll()
 
-      if (!cancelled && response.data) {
-        setTravelers(response.data as Traveler[])
+      if (!cancelled) {
+        setTravelers((response.data ?? []).map(mapTravelerApiRecord))
+        setLoadError('')
       }
     } catch (error) {
       console.error('Failed to load travelers:', error)
+      if (!cancelled) {
+        setLoadError(error instanceof Error ? error.message : 'Failed to load travelers.')
+      }
     } finally {
       if (!cancelled) {
         setLoading(false)
@@ -204,27 +209,27 @@ useEffect(() => {
 
   async function handleFormSubmit(
   data: TravelerFormData,
-  id: string,
+  travelerId: string,
   isEdit: boolean,
 ) {
   const today = new Date()
 
   try {
     if (isEdit) {
-      const response = await api.travelers.update(id, {
+      const response = await api.travelers.update(travelerId, {
         name: data.name,
         email: data.email,
         phone: data.phone,
         nationality: data.nationality,
-        dateOfBirth: data.dob,
+        dateOfBirth: data.dob || undefined,
       })
 
       if (response.data) {
-        const updatedTraveler = response.data as Traveler
+        const updatedTraveler = mapTravelerApiRecord(response.data)
 
         setTravelers(prev =>
           prev.map(t =>
-            t.id === id
+            t.travelerId === travelerId
               ? {
                   ...t,
                   ...updatedTraveler,
@@ -240,7 +245,7 @@ useEffect(() => {
           ),
         )
 
-        if (selectedTraveler?.id === id) {
+        if (selectedTraveler?.travelerId === travelerId) {
           setSelectedTraveler(prev =>
             prev
               ? {
@@ -263,15 +268,13 @@ useEffect(() => {
       return
     }
 
-    const travelerId = id || `TRV-${Date.now()}`
-
     const response = await api.travelers.create({
       travelerId,
       name: data.name,
       email: data.email,
       phone: data.phone,
       nationality: data.nationality,
-      dateOfBirth: data.dob,
+      dateOfBirth: data.dob || undefined,
       verificationStatus: 'PENDING',
       travelStatus: 'UPCOMING',
       trustScore: 0,
@@ -281,37 +284,11 @@ useEffect(() => {
       throw new Error('Traveler was not returned by the API')
     }
 
-    const createdTraveler = response.data as Traveler
-
     const newTraveler: Traveler = {
-      ...createdTraveler,
-      id: travelerId,
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      dob: data.dob,
-      nationality: data.nationality,
+      ...mapTravelerApiRecord(response.data),
       preferredLanguage: data.preferredLanguage,
       docRef: data.docRef || undefined,
-      verificationStatus: 'Pending',
-      travelStatus: 'No Active Trip',
-      activeBooking: null,
-      lastTravel: '—',
       lastTravelSort: today.toISOString().split('T')[0],
-      totalTrips: 0,
-      completedTrips: 0,
-      upcomingTrips: 0,
-      preferredMode: '—',
-      frequentRoute: '—',
-      verificationLevel: 'Pending',
-      verificationDate: `${today.toLocaleDateString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      })} (Demo)`,
-      trustStatus: 'Pending',
-      bookings: [],
-      history: [],
     }
 
     setTravelers(prev => [newTraveler, ...prev])
@@ -367,6 +344,11 @@ useEffect(() => {
     Syncing traveler records from TrustTravel database...
   </div>
 )}
+      {loadError && (
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Could not load travelers from the database: {loadError}
+        </div>
+      )}
       <TravelerSummaryCards
         total={summaryStats.total}
         verified={summaryStats.verified}
@@ -403,7 +385,7 @@ useEffect(() => {
 
       {/* ── Footer note ───────────────────────────────────── */}
       <div className="text-[11px] text-slate-400 pt-2 border-t border-slate-200">
-        TrustTravel · Phase 3: Traveler Management · All traveler records are synthetic demo data only.
+        Traveler profiles are stored in the configured TrustTravel database.
       </div>
 
       {/* ── Details Drawer ────────────────────────────────── */}
